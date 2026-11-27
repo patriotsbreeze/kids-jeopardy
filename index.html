@@ -1,0 +1,471 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kids Jeopardy</title>
+<style>
+  :root { --blue:#0a1a8c; --gold:#ffcc00; --dark:#060f5c; --red:#d62828; --green:#2a9d47; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Arial Black", Arial, sans-serif; background:var(--dark); color:#fff; }
+  h1 { text-align:center; color:var(--gold); margin:10px 0; letter-spacing:2px; }
+  h2 { color:var(--gold); }
+  button { font:inherit; padding:10px 18px; margin:5px; border-radius:8px; border:none; cursor:pointer; background:var(--gold); color:var(--dark); font-size:1rem; }
+  button.sec { background:#fff; }
+  button.red { background:var(--red); color:#fff; }
+  button.green { background:var(--green); color:#fff; }
+  button:disabled { opacity:.4; cursor:default; }
+  input, select { font:inherit; padding:8px; border-radius:6px; border:2px solid var(--gold); background:#fff; color:var(--dark); }
+  .screen { display:none; }
+  .screen.show { display:block; }
+
+  /* setup */
+  #setup { max-width:800px; margin:0 auto; padding:16px; }
+  .teamSetup { background:var(--blue); border:2px solid var(--gold); border-radius:10px; padding:12px; margin:10px 0; }
+  .teamSetup input.tname { width:100%; margin-bottom:8px; font-size:1.1rem; }
+  .teamSetup textarea { width:100%; min-height:60px; font:16px Arial; border-radius:6px; padding:8px; }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:8px 0; }
+  label { font-family:Arial; font-weight:bold; }
+
+  /* top bar */
+  #topbar { display:flex; justify-content:center; gap:8px; flex-wrap:wrap; padding:0 10px; }
+  #scores { display:flex; justify-content:center; gap:10px; flex-wrap:wrap; margin:8px 0; padding:0 10px; }
+  .team { background:var(--blue); padding:8px 12px; border-radius:10px; text-align:center; border:3px solid transparent; min-width:150px; }
+  .team.turn { border-color:var(--gold); box-shadow:0 0 14px var(--gold); }
+  .team .nm { color:var(--gold); font-size:1.1rem; }
+  .team .pl { font:12px Arial; color:#ccd; margin:2px 0; }
+  .team .pts { font-size:1.6rem; }
+  .team .pts.neg { color:#ff6b6b; }
+  .team .adj { display:flex; gap:3px; justify-content:center; margin-top:4px; }
+  .team .adj button { padding:3px 8px; margin:0; font-size:.8rem; }
+  .team .adj input { width:64px; padding:3px; font-size:.8rem; }
+
+  #board { display:grid; grid-template-columns:repeat(6,1fr); gap:6px; max-width:1200px; margin:0 auto; padding:0 10px 20px; }
+  .cat { background:var(--blue); text-align:center; padding:14px 4px; font-size:1rem; text-transform:uppercase; border-radius:6px; display:flex; align-items:center; justify-content:center; }
+  .cell { background:var(--blue); color:var(--gold); font-size:2rem; text-align:center; padding:22px 0; cursor:pointer; border-radius:6px; transition:transform .1s; }
+  .cell:hover { transform:scale(1.04); }
+  .cell.used { color:transparent; cursor:default; background:#1a2266; transform:none; }
+
+  /* modal */
+  #modal { display:none; position:fixed; inset:0; background:var(--blue); z-index:10; flex-direction:column; align-items:center; justify-content:center; padding:20px; text-align:center; overflow:auto; }
+  #modal.show { display:flex; }
+  #mcat { color:var(--gold); font-size:1.2rem; }
+  #mq { font-size:clamp(1.4rem,4vw,3rem); max-width:900px; margin:18px 0; }
+  #ma { font-size:clamp(1.2rem,3vw,2.2rem); color:var(--gold); min-height:1.5em; }
+  #timer { font-size:2rem; color:#fff; min-height:1.2em; }
+  #timer.low { color:#ff6b6b; }
+  #dd { font-size:clamp(2rem,7vw,5rem); color:var(--gold); text-shadow:0 0 20px #fff; animation:pulse 1s infinite; }
+  @keyframes pulse { 50% { transform:scale(1.08); } }
+  #songBox { margin:8px 0; }
+  .note { font:14px Arial; color:#ccd; }
+  #ytwrap { position:fixed; left:-9999px; top:0; width:320px; height:180px; }
+
+  #final, #over { max-width:900px; margin:0 auto; padding:16px; text-align:center; }
+  .wager { background:var(--blue); border-radius:10px; padding:10px; margin:8px 0; }
+  .wager input { width:110px; }
+  #winner { font-size:clamp(2rem,6vw,4rem); color:var(--gold); }
+
+  @media (max-width:700px){ .cell{font-size:1.1rem;padding:14px 0} .cat{font-size:.6rem} }
+</style>
+</head>
+<body>
+<h1>KIDS JEOPARDY!</h1>
+
+<!-- SETUP -->
+<div id="setup" class="screen show">
+  <h2>Set Up Teams</h2>
+  <div class="row">
+    <label>Number of teams:</label>
+    <select id="numTeams"><option>2</option><option selected>3</option><option>4</option><option>5</option><option>6</option></select>
+    <label>Timer (seconds, 0 = off):</label>
+    <input id="timerSecs" type="number" value="30" min="0" style="width:80px">
+  </div>
+  <div class="row">
+    <label><input type="checkbox" id="useDD" checked> Daily Doubles (2 hidden)</label>
+    <label><input type="checkbox" id="useFinal" checked> Final Jeopardy</label>
+  </div>
+  <div id="teamInputs"></div>
+  <div class="row">
+    <label>Shuffle these players into teams:</label>
+  </div>
+  <textarea id="allPlayers" placeholder="Optional: type all player names, one per line or comma separated, then click Shuffle" style="width:100%;min-height:60px;font:16px Arial;border-radius:6px;padding:8px"></textarea>
+  <div class="row">
+    <button class="sec" id="shuffleBtn">🔀 Shuffle Players Into Teams</button>
+    <button id="startBtn">▶ Start Game</button>
+  </div>
+</div>
+
+<!-- GAME -->
+<div id="game" class="screen">
+  <div id="scores"></div>
+  <div id="topbar">
+    <button class="sec" id="undoBtn">↩ Undo Last Score</button>
+    <button class="sec" id="finalBtn">🏁 Go to Final Jeopardy</button>
+    <button class="red" id="resetBtn">⟳ Reset Game</button>
+    <button class="sec" id="setupBtn">⚙ Back to Team Setup</button>
+  </div>
+  <div style="height:8px"></div>
+  <div id="board"></div>
+</div>
+
+<!-- FINAL -->
+<div id="final" class="screen">
+  <h2>FINAL JEOPARDY</h2>
+  <div id="fcat" style="font-size:1.6rem"></div>
+  <p class="note">Each team writes down a secret wager (up to their score), then reveal the clue.</p>
+  <div id="fwagers"></div>
+  <button id="fShowQ">Show Clue</button>
+  <div id="fq" style="font-size:clamp(1.4rem,4vw,2.6rem);margin:16px 0"></div>
+  <div id="ftimer" style="font-size:2rem"></div>
+  <button id="fShowA" style="display:none">Show Answer</button>
+  <div id="fa" style="font-size:2rem;color:var(--gold);margin:10px 0"></div>
+  <div id="fjudge"></div>
+  <button id="fDone" style="display:none">See Winner 🏆</button>
+</div>
+
+<!-- GAME OVER -->
+<div id="over" class="screen">
+  <div id="winner"></div>
+  <div id="finalScores" style="font-size:1.4rem;margin:16px 0"></div>
+  <button id="playAgain">Play Again (same teams)</button>
+  <button class="sec" id="newTeams">New Teams</button>
+</div>
+
+<!-- CLUE MODAL -->
+<div id="modal">
+  <div id="mcat"></div>
+  <div id="ddBox"></div>
+  <div id="mq"></div>
+  <div id="songBox"></div>
+  <div id="timer"></div>
+  <div id="ma"></div>
+  <div id="mbtns">
+    <button id="reveal">Show Answer</button>
+    <button class="sec" id="close">Back to Board (no one)</button>
+  </div>
+  <div id="award"></div>
+</div>
+
+<div id="ytwrap"><div id="yt"></div></div>
+
+<script>
+// ---------- QUESTIONS ----------
+// song: {id: YouTube video id, start: seconds} — plays hidden, title never shown
+const DATA = {
+  "Songs 🎵": [
+    { q:"🎧 Listen! Name this song from KPop Demon Hunters!", a:"\"Golden\" by HUNTR/X", song:{id:"htk6MRjmcnQ", start:48} },
+    { q:"🎧 Listen! Name this song AND the singer!", a:"\"Espresso\" by Sabrina Carpenter", song:{id:"eVli-tstM5E", start:30} },
+    { q:"🎧 Listen! Name this song!", a:"\"APT.\" by ROSÉ & Bruno Mars", song:{id:"ekr2nIex040", start:3} },
+    { q:"🎧 Listen! Name this song from KPop Demon Hunters!", a:"\"Soda Pop\" by the Saja Boys", song:{id:"983bBbJx0Mk", start:40} },
+    { q:"🎧 Listen! Name this song AND the singer!", a:"\"Shake It Off\" by Taylor Swift", song:{id:"nfWlot6h_JM", start:42} }
+  ],
+  "Sports ⚽": [
+    { q:"How many players does a soccer team have on the field?", a:"11" },
+    { q:"In basketball, how many points is a shot from behind the arc worth?", a:"3 points" },
+    { q:"What sport uses a puck?", a:"Hockey" },
+    { q:"How many holes are on a standard golf course?", a:"18" },
+    { q:"Which country hosted the 2026 FIFA World Cup along with Canada and Mexico?", a:"The United States" }
+  ],
+  "Board Games 🎲": [
+    { q:"In this game, you buy properties like Boardwalk and Park Place.", a:"Monopoly" },
+    { q:"In chess, which piece can only move diagonally?", a:"The Bishop" },
+    { q:"In this game, you climb ladders and slide down... what?", a:"Chutes (or Snakes!)" },
+    { q:"In this game, you drop discs to get four in a row.", a:"Connect 4" },
+    { q:"In Clue, what three things are you trying to figure out?", a:"Who did it, where, and with what weapon" }
+  ],
+  "Vocab 📖": [
+    { q:"What word means the opposite of \"hot\"?", a:"Cold" },
+    { q:"What do you call a word that means the same as another word?", a:"A synonym" },
+    { q:"\"Enormous\" means...", a:"Very big / huge" },
+    { q:"What do you call words that sound the same but mean different things, like \"bear\" and \"bare\"?", a:"Homophones" },
+    { q:"What does \"benevolent\" mean?", a:"Kind and generous" }
+  ],
+  "Math ➗": [
+    { q:"What is 7 + 8?", a:"15" },
+    { q:"What is 9 × 6?", a:"54" },
+    { q:"What is 144 ÷ 12?", a:"12" },
+    { q:"What is 1/2 + 1/4?", a:"3/4" },
+    { q:"What is the area of a rectangle that is 8 by 7?", a:"56 square units" }
+  ],
+  "Books 📚": [
+    { q:"What is the name of the boy wizard who goes to Hogwarts?", a:"Harry Potter" },
+    { q:"In \"Diary of a Wimpy Kid\", what is the main character's name?", a:"Greg Heffley" },
+    { q:"Which author wrote \"Charlie and the Chocolate Factory\"?", a:"Roald Dahl" },
+    { q:"In \"Percy Jackson\", Percy is the son of which Greek god?", a:"Poseidon" },
+    { q:"In the book \"Wonder\", what is Auggie's full first name?", a:"August" }
+  ]
+};
+const FINAL = { cat:"Animals 🐾", q:"This is the largest animal that has ever lived on Earth.", a:"The Blue Whale" };
+const VALUES = [200,400,600,800,1000];
+
+// ---------- STATE ----------
+let TEAMS = [];          // {name, players, pts}
+let turn = 0;            // whose turn to pick
+let history = [];        // for undo: {team, delta}
+let used = new Set();    // "c-r"
+let dailyDoubles = new Set();
+let settings = {};
+const $ = id => document.getElementById(id);
+
+function show(id){ document.querySelectorAll(".screen").forEach(s=>s.classList.toggle("show", s.id===id)); }
+
+// ---------- SETUP ----------
+function renderTeamInputs(){
+  const n = +$("numTeams").value;
+  const box = $("teamInputs");
+  const old = [...box.querySelectorAll(".teamSetup")].map(d=>({n:d.querySelector(".tname").value, p:d.querySelector("textarea").value}));
+  box.innerHTML = "";
+  for(let i=0;i<n;i++){
+    const d = document.createElement("div"); d.className="teamSetup";
+    d.innerHTML = `<input class="tname" placeholder="Team ${i+1} name" value="${old[i]?.n ?? "Team "+(i+1)}">
+      <textarea placeholder="Players on this team (one per line or comma separated)">${old[i]?.p ?? ""}</textarea>`;
+    box.appendChild(d);
+  }
+}
+$("numTeams").onchange = renderTeamInputs;
+renderTeamInputs();
+
+const splitNames = s => s.split(/[\n,]+/).map(x=>x.trim()).filter(Boolean);
+
+$("shuffleBtn").onclick = () => {
+  const names = splitNames($("allPlayers").value);
+  if(!names.length){ alert("Type some player names in the box first!"); return; }
+  for(let i=names.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [names[i],names[j]]=[names[j],names[i]]; }
+  const areas = [...document.querySelectorAll("#teamInputs textarea")];
+  areas.forEach(a=>a.value="");
+  names.forEach((nm,i)=>{ const a=areas[i%areas.length]; a.value += (a.value?"\n":"")+nm; });
+};
+
+$("startBtn").onclick = () => {
+  TEAMS = [...document.querySelectorAll(".teamSetup")].map((d,i)=>({
+    name: d.querySelector(".tname").value.trim() || "Team "+(i+1),
+    players: splitNames(d.querySelector("textarea").value),
+    pts: 0
+  }));
+  settings = { timer:+$("timerSecs").value||0, dd:$("useDD").checked, final:$("useFinal").checked };
+  newGame();
+};
+
+function newGame(){
+  TEAMS.forEach(t=>t.pts=0);
+  turn = 0; history = []; used = new Set(); dailyDoubles = new Set();
+  if(settings.dd){
+    while(dailyDoubles.size<2){
+      const c = Math.floor(Math.random()*6), r = 1+Math.floor(Math.random()*4); // not in $200 row
+      dailyDoubles.add(c+"-"+r);
+    }
+  }
+  $("finalBtn").style.display = settings.final ? "" : "none";
+  renderBoard(); renderScores(); show("game");
+}
+
+// ---------- SCORES ----------
+function changeScore(i, delta){
+  TEAMS[i].pts += delta;
+  history.push({team:i, delta});
+  renderScores();
+}
+function renderScores(){
+  const s = $("scores"); s.innerHTML = "";
+  TEAMS.forEach((t,i)=>{
+    const d = document.createElement("div");
+    d.className = "team" + (i===turn ? " turn":"");
+    d.innerHTML = `<div class="nm">${esc(t.name)}${i===turn?" 👉":""}</div>
+      <div class="pl">${t.players.map(esc).join(", ")}</div>
+      <div class="pts ${t.pts<0?"neg":""}">$${t.pts}</div>
+      <div class="adj">
+        <button class="sec" data-a="-">−</button>
+        <input type="number" value="100" step="100">
+        <button class="sec" data-a="+">+</button>
+        <button class="sec" data-a="set" title="Set exact score">Set</button>
+        <button class="sec" data-a="turn" title="Make it this team's turn">👉</button>
+      </div>`;
+    const inp = d.querySelector("input");
+    d.querySelectorAll("button").forEach(b=>b.onclick=()=>{
+      const v = parseInt(inp.value)||0;
+      if(b.dataset.a==="+") changeScore(i, v);
+      if(b.dataset.a==="-") changeScore(i, -v);
+      if(b.dataset.a==="set"){ const nv = prompt(`Set ${t.name}'s score to:`, t.pts); if(nv!==null && !isNaN(parseInt(nv))) changeScore(i, parseInt(nv)-t.pts); }
+      if(b.dataset.a==="turn"){ turn=i; renderScores(); }
+    });
+    s.appendChild(d);
+  });
+}
+$("undoBtn").onclick = () => {
+  const h = history.pop(); if(!h) return;
+  TEAMS[h.team].pts -= h.delta; renderScores();
+};
+$("resetBtn").onclick = () => { if(confirm("Reset the whole game? Scores and board go back to the start (teams stay).")) newGame(); };
+$("setupBtn").onclick = () => { if(confirm("Go back to team setup? Current game will be lost.")) show("setup"); };
+
+// ---------- BOARD ----------
+function renderBoard(){
+  const board = $("board"); board.innerHTML = "";
+  const cats = Object.keys(DATA);
+  cats.forEach(c=>{ const d=document.createElement("div"); d.className="cat"; d.textContent=c; board.appendChild(d); });
+  VALUES.forEach((v,r)=>{
+    cats.forEach((c,ci)=>{
+      const key = ci+"-"+r;
+      const d=document.createElement("div"); d.className="cell"+(used.has(key)?" used":""); d.textContent="$"+v;
+      d.onclick=()=>{ if(!used.has(key)) openQ(c,ci,r,v); };
+      board.appendChild(d);
+    });
+  });
+}
+
+// ---------- YOUTUBE (hidden) ----------
+let player=null, ytReady=false, clipTimer=null;
+const tag=document.createElement("script"); tag.src="https://www.youtube.com/iframe_api"; document.head.appendChild(tag);
+window.onYouTubeIframeAPIReady = () => {
+  player = new YT.Player("yt", { width:320, height:180, playerVars:{controls:0, disablekb:1, playsinline:1},
+    events:{ onReady:()=>ytReady=true } });
+};
+function playClip(song, secs){
+  if(!ytReady){ alert("Song player still loading (needs internet). Try again in a second!"); return; }
+  clearTimeout(clipTimer);
+  player.loadVideoById({videoId:song.id, startSeconds:song.start});
+  player.unMute(); player.setVolume(100);
+  if(secs) clipTimer = setTimeout(()=>player.pauseVideo(), secs*1000);
+}
+function stopSong(){ clearTimeout(clipTimer); if(ytReady) player.stopVideo(); }
+
+// ---------- CLUE ----------
+let countdown=null;
+function startTimer(el, secs, done){
+  clearInterval(countdown);
+  if(!secs){ el.textContent=""; return; }
+  let t = secs; el.textContent = "⏱ "+t; el.classList.remove("low");
+  countdown = setInterval(()=>{
+    t--; el.textContent = t>0 ? "⏱ "+t : "⏰ TIME'S UP!";
+    el.classList.toggle("low", t<=5);
+    if(t<=0){ clearInterval(countdown); beep(); done && done(); }
+  },1000);
+}
+function beep(){ try{ const a=new AudioContext(), o=a.createOscillator(); o.frequency.value=220; o.connect(a.destination); o.start(); o.stop(a.currentTime+0.6);}catch(e){} }
+
+function openQ(cat,ci,r,val){
+  const item = DATA[cat][r];
+  const key = ci+"-"+r;
+  const isDD = dailyDoubles.has(key);
+  $("mcat").textContent = `${cat} — $${val}`;
+  $("ma").textContent = ""; $("award").innerHTML = ""; $("songBox").innerHTML = ""; $("timer").textContent="";
+  $("mq").textContent = ""; $("ddBox").innerHTML = "";
+  $("reveal").style.display = "none";
+  $("modal").classList.add("show");
+
+  const showClue = (wagerVal) => {
+    $("ddBox").innerHTML = isDD ? `<div class="note">Daily Double — ${esc(TEAMS[turn].name)} wagered $${wagerVal}</div>` : "";
+    $("mq").textContent = item.q;
+    if(item.song){
+      $("songBox").innerHTML = `<button class="green" id="pc">▶ Play Clip (15s)</button><button class="sec" id="pl">▶ Play Longer</button><button class="sec" id="ps">■ Stop</button>`;
+      $("pc").onclick=()=>playClip(item.song,15);
+      $("pl").onclick=()=>playClip(item.song,0);
+      $("ps").onclick=stopSong;
+      playClip(item.song,15);
+    }
+    $("reveal").style.display = "";
+    startTimer($("timer"), settings.timer);
+    $("reveal").onclick = () => {
+      clearInterval(countdown); $("timer").textContent="";
+      $("ma").textContent = item.a;
+      $("reveal").style.display = "none";
+      const aw = $("award");
+      if(isDD){
+        aw.innerHTML = `<div>Did ${esc(TEAMS[turn].name)} get it?</div>`;
+        const y=btn("✔ Right (+$"+wagerVal+")","green",()=>{ changeScore(turn,wagerVal); finish(key,turn); });
+        const n=btn("✘ Wrong (−$"+wagerVal+")","red",()=>{ changeScore(turn,-wagerVal); finish(key,null); });
+        aw.append(y,n);
+      } else {
+        aw.innerHTML = "<div>Who got it right? (wrong answers lose points)</div>";
+        TEAMS.forEach((t,i)=>{
+          const row=document.createElement("div");
+          row.append(
+            btn(`✔ ${t.name} +$${val}`,"green",()=>{ changeScore(i,val); finish(key,i); }),
+            btn(`✘ ${t.name} −$${val}`,"red",function(){ changeScore(i,-val); this.disabled=true; })
+          );
+          aw.appendChild(row);
+        });
+      }
+    };
+  };
+
+  if(isDD){
+    const t = TEAMS[turn];
+    const max = Math.max(t.pts, 1000);
+    $("ddBox").innerHTML = `<div id="dd">DAILY DOUBLE!</div>
+      <p>${esc(t.name)}, how much do you want to wager? (max $${max})</p>
+      <input type="number" id="wg" min="5" max="${max}" value="${Math.min(500,max)}"> <button id="wgo">Lock In Wager</button>`;
+    beep();
+    $("wgo").onclick = () => {
+      let w = parseInt($("wg").value)||0; w = Math.max(5, Math.min(max, w));
+      showClue(w);
+    };
+  } else showClue();
+}
+function finish(key, winner){
+  used.add(key);
+  if(winner!==null && winner!==undefined) turn = winner; // correct team picks next
+  closeQ();
+}
+function closeQ(){
+  clearInterval(countdown); stopSong();
+  $("modal").classList.remove("show");
+  renderBoard(); renderScores();
+  if(used.size === 30){ settings.final ? startFinal() : gameOver(); }
+}
+// "Back to Board (no one)": clue is used up if it was shown; just close if still on Daily Double wager
+$("close").onclick = () => { if(openKey && $("mq").textContent) used.add(openKey); closeQ(); };
+let openKey=null;
+const _openQ = openQ;
+openQ = function(cat,ci,r,val){ openKey=ci+"-"+r; _openQ(cat,ci,r,val); };
+
+// ---------- FINAL JEOPARDY ----------
+$("finalBtn").onclick = () => { if(confirm("Skip to Final Jeopardy now?")) startFinal(); };
+let fWagers=[];
+function startFinal(){
+  show("final");
+  $("fcat").textContent = "Category: " + FINAL.cat;
+  $("fq").textContent=""; $("fa").textContent=""; $("fjudge").innerHTML=""; $("ftimer").textContent="";
+  $("fShowQ").style.display=""; $("fShowA").style.display="none"; $("fDone").style.display="none";
+  $("fwagers").innerHTML = TEAMS.map((t,i)=>`<div class="wager">${esc(t.name)} ($${t.pts}) wager: <input type="number" min="0" max="${Math.max(0,t.pts)}" value="0" id="fw${i}"></div>`).join("");
+}
+$("fShowQ").onclick = () => {
+  fWagers = TEAMS.map((t,i)=>Math.max(0, Math.min(Math.max(0,t.pts), parseInt($("fw"+i).value)||0)));
+  TEAMS.forEach((t,i)=>$("fw"+i).disabled=true);
+  $("fq").textContent = FINAL.q;
+  $("fShowQ").style.display="none";
+  startTimer($("ftimer"), 30, ()=>{});
+  $("fShowA").style.display="";
+};
+$("fShowA").onclick = () => {
+  clearInterval(countdown); $("ftimer").textContent="";
+  $("fa").textContent = FINAL.a; $("fShowA").style.display="none";
+  const j=$("fjudge"); j.innerHTML="";
+  TEAMS.forEach((t,i)=>{
+    const row=document.createElement("div"); row.className="wager";
+    row.append(document.createTextNode(`${t.name} (wagered $${fWagers[i]}): `));
+    const y=btn("✔ Right","green",()=>{ changeScore(i,fWagers[i]); y.disabled=n.disabled=true; });
+    const n=btn("✘ Wrong","red",()=>{ changeScore(i,-fWagers[i]); y.disabled=n.disabled=true; });
+    row.append(y,n); j.appendChild(row);
+  });
+  $("fDone").style.display="";
+};
+$("fDone").onclick = gameOver;
+
+// ---------- GAME OVER ----------
+function gameOver(){
+  show("over");
+  const sorted=[...TEAMS].sort((a,b)=>b.pts-a.pts);
+  const top=sorted[0].pts, winners=sorted.filter(t=>t.pts===top);
+  $("winner").textContent = winners.length>1 ? "🏆 It's a TIE! "+winners.map(w=>w.name).join(" & ") : "🏆 "+winners[0].name+" WINS!";
+  $("finalScores").innerHTML = sorted.map(t=>`${esc(t.name)}: $${t.pts}`).join("<br>");
+}
+$("playAgain").onclick = newGame;
+$("newTeams").onclick = () => show("setup");
+
+// ---------- helpers ----------
+function btn(text, cls, fn){ const b=document.createElement("button"); b.textContent=text; if(cls) b.className=cls; b.onclick=fn; return b; }
+function esc(s){ return String(s).replace(/[&<>"]/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+</script>
+</body>
+</html>
